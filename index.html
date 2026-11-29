@@ -153,7 +153,7 @@ h2,h3,summary{font-family:Yomogi,"Zen Maru Gothic",cursive}
 <div class="card"><h3>🐷 兩人旅行共用空間</h3>
 <div class="route-mini"><b>旅行共用碼：PIGGY2026</b><p>你和先生在兩台手機都設定相同的 Firebase 專案後，使用同一個旅行碼即可共同編輯購物清單、行前檢查與旅行筆記。</p></div>
 <div class="route-mini"><b>☁️ Google 帳號登入與雲端同步</b>
-<p>請你和先生各自使用已授權的 Google 帳號登入。只有指定的兩個帳號可以讀取及修改 PIGGY2026 旅行資料。</p>
+<p>請你和先生各自使用已授權的 Google 帳號登入。iPhone 會改用 Google 頁面導向登入，完成後自動返回；只有指定的兩個帳號可以讀取及修改 PIGGY2026 旅行資料。</p>
 <button id="google-login" class="btn">使用 Google 帳號登入／連線</button>
 <p id="google-user" class="note">尚未登入 Google 帳號。</p>
 <p>Firebase 專案設定已預先填入；若已使用本專案提供的版本，不需要重新輸入。</p>
@@ -238,19 +238,28 @@ function bindFirebaseSettings(){
  };
  if(clear)clear.onclick=()=>{localStorage.removeItem(FBKEY);document.getElementById("fb-status").textContent="已清除本機設定；Firebase 專案預設設定仍可使用。";};
  const login=document.getElementById("google-login");
- if(login)login.onclick=async()=>{
+ if(login)login.onclick=()=>{
    try{
      const {auth}=ensureFirebase();
-     await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
      const provider=new firebase.auth.GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
-     const result=await auth.signInWithPopup(provider);
-     if(!authorizedUser(result.user)){
-       const bad=result.user&&result.user.email||"未知帳號";await auth.signOut();
-       $("#sync").textContent="此 Google 帳號未獲授權："+bad;
-       document.getElementById("google-user").textContent="未授權帳號："+bad+"。請改用指定帳號登入。";return;
+     // iOS Safari / iOS in-app browsers often block popup auth, especially after an await.
+     // Use a full-page redirect on iOS; keep popup flow for desktop and Android.
+     const ua=navigator.userAgent||"";
+     const isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+     if(isIOS){
+       const u=document.getElementById("google-user");if(u)u.textContent="正在前往 Google 登入，完成後會自動返回旅行 App…";
+       auth.signInWithRedirect(provider).catch(e=>{const msg=e.message||String(e);$("#sync").textContent="Google 登入失敗："+msg;const el=document.getElementById("google-user");if(el)el.textContent="登入失敗："+msg;});
+       return;
      }
-     await connectCloud();
-   }catch(e){$("#sync").textContent="Google 登入失敗："+(e.message||e);const u=document.getElementById("google-user");if(u)u.textContent="登入失敗："+(e.message||e);}
+     auth.signInWithPopup(provider).then(async result=>{
+       if(!authorizedUser(result.user)){
+         const bad=result.user&&result.user.email||"未知帳號";await auth.signOut();
+         $("#sync").textContent="此 Google 帳號未獲授權："+bad;
+         document.getElementById("google-user").textContent="未授權帳號："+bad+"。請改用指定帳號登入。";return;
+       }
+       await connectCloud();
+     }).catch(e=>{const msg=e.message||String(e);$("#sync").textContent="Google 登入失敗："+msg;const el=document.getElementById("google-user");if(el)el.textContent="登入失敗："+msg;});
+   }catch(e){const msg=e.message||String(e);$("#sync").textContent="Google 登入失敗："+msg;const u=document.getElementById("google-user");if(u)u.textContent="登入失敗："+msg;}
  };
 }
 document.addEventListener("DOMContentLoaded",async()=>{
