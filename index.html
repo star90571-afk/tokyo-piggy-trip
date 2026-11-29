@@ -267,11 +267,33 @@ document.addEventListener("DOMContentLoaded",async()=>{
   const status=document.getElementById("fb-status");
   if(status)status.textContent="Firebase 專案設定已預先填入；請使用上方 Google 登入按鈕連線。";
   try{
-    const {auth}=ensureFirebase();await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+    const {auth}=ensureFirebase();
+    await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+
+    // iPhone/iPad 使用 redirect 登入後，回到 GitHub Pages 時明確接收登入結果。
+    // onAuthStateChanged 仍負責統一更新登入狀態及啟動 Firestore 雲端同步。
+    try{
+      const redirectResult=await auth.getRedirectResult();
+      if(redirectResult&&redirectResult.user&&!authorizedUser(redirectResult.user)){
+        const bad=redirectResult.user.email||"未知帳號";
+        await auth.signOut();
+        const u=document.getElementById("google-user");
+        if(u)u.textContent="未授權帳號："+bad+"。請改用指定帳號登入。";
+        $("#sync").textContent="此 Google 帳號未獲授權："+bad;
+      }
+    }catch(redirectError){
+      const msg=redirectError.message||String(redirectError);
+      const u=document.getElementById("google-user");
+      if(u)u.textContent="Google 登入結果處理失敗："+msg;
+      $("#sync").textContent="登入返回失敗，請再試一次；若持續發生請截圖提供錯誤訊息。";
+      console.error("Firebase redirect result error:",redirectError);
+    }
+
     auth.onAuthStateChanged(user=>{
       const u=document.getElementById("google-user");
       if(user&&authorizedUser(user)){if(u)u.textContent="已登入："+user.email+"；正在連線…";connectCloud();}
-      else{db=null;if(u)u.textContent="尚未登入 Google 帳號。";$("#sync").textContent="請登入授權的 Google 帳號以啟用雲端共編";}
+      else if(!user){db=null;if(u)u.textContent="尚未登入 Google 帳號。";$("#sync").textContent="請登入授權的 Google 帳號以啟用雲端共編";}
+      else{db=null;if(u)u.textContent="目前帳號未獲授權或尚未驗證。";$("#sync").textContent="請使用已授權的 Google 帳號登入";}
     });
   }catch(e){$("#sync").textContent="Firebase 初始化失敗："+(e.message||e);}
 });
