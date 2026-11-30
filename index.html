@@ -242,15 +242,11 @@ function bindFirebaseSettings(){
    try{
      const {auth}=ensureFirebase();
      const provider=new firebase.auth.GoogleAuthProvider();provider.setCustomParameters({prompt:"select_account"});
-     // iOS Safari / iOS in-app browsers often block popup auth, especially after an await.
-     // Use a full-page redirect on iOS; keep popup flow for desktop and Android.
-     const ua=navigator.userAgent||"";
-     const isIOS=/iPad|iPhone|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-     if(isIOS){
-       const u=document.getElementById("google-user");if(u)u.textContent="正在前往 Google 登入，完成後會自動返回旅行 App…";
-       auth.signInWithRedirect(provider).catch(e=>{const msg=e.message||String(e);$("#sync").textContent="Google 登入失敗："+msg;const el=document.getElementById("google-user");if(el)el.textContent="登入失敗："+msg;});
-       return;
-     }
+     // Firebase 官方建議：若網站不是由 Firebase Hosting 託管，
+     // 在 Safari 等限制第三方儲存空間的瀏覽器，可改用 Popup 避免 Redirect 跨網域問題。
+     // 必須直接在登入按鈕 click 事件中呼叫，避免失去使用者手勢而被瀏覽器阻擋。
+     const u=document.getElementById("google-user");
+     if(u)u.textContent="正在開啟 Google 登入視窗…請完成帳號選擇。";
      auth.signInWithPopup(provider).then(async result=>{
        if(!authorizedUser(result.user)){
          const bad=result.user&&result.user.email||"未知帳號";await auth.signOut();
@@ -258,7 +254,7 @@ function bindFirebaseSettings(){
          document.getElementById("google-user").textContent="未授權帳號："+bad+"。請改用指定帳號登入。";return;
        }
        await connectCloud();
-     }).catch(e=>{const msg=e.message||String(e);$("#sync").textContent="Google 登入失敗："+msg;const el=document.getElementById("google-user");if(el)el.textContent="登入失敗："+msg;});
+     }).catch(e=>{const msg=(e.code?e.code+"：":"")+(e.message||String(e));$("#sync").textContent="Google 登入失敗："+msg;const el=document.getElementById("google-user");if(el)el.textContent="登入失敗："+msg;console.error("Firebase popup sign-in error:",e);});
    }catch(e){const msg=e.message||String(e);$("#sync").textContent="Google 登入失敗："+msg;const u=document.getElementById("google-user");if(u)u.textContent="登入失敗："+msg;}
  };
 }
